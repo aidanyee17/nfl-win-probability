@@ -28,6 +28,7 @@ TIMEOUT_SECONDS = 15
 class Team:
     id: str = ""     # ESPN team id, e.g. "30"
     abbr: str = ""   # e.g. "JAX"
+    names: tuple = ()  # e.g. ("Jacksonville Jaguars", "Jacksonville", "Jaguars"), to read play text
 
 
 @dataclass
@@ -67,6 +68,18 @@ class Play:
     end_distance: int
     end_yards_to_endzone: int
     end_text: str
+    drive_index: int = -1  # position in GameData.drives (-1 = unknown)
+    stat_yardage: int = 0  # yards gained on the play (ESPN "statYardage")
+
+
+@dataclass
+class Drive:
+    """One drive (for the late-game momentum features)."""
+    id: str
+    team_id: str           # team with the ball
+    result: str            # ESPN's result: "TD", "FG", "PUNT", "INT", "DOWNS", ... ("" if still going)
+    home_start: int = 0    # score when the drive started
+    away_start: int = 0
 
 
 @dataclass
@@ -84,6 +97,7 @@ class GameData:
     clock_seconds: int     # current game clock
     espn_spread: float | None    # ESPN's home spread (negative = home favored)
     plays: list[Play] = field(default_factory=list)  # sorted, no duplicates
+    drives: list[Drive] = field(default_factory=list)  # in order, no duplicates
 
 
 # ---------- Small helpers: ESPN sometimes leaves fields out or sends numbers as text ----------
@@ -130,7 +144,10 @@ def read_teams(competitors):
     """Returns (home Team, away Team, home score, away score)."""
     home, away, home_score, away_score = Team(), Team(), 0, 0
     for c in competitors or []:
-        team = Team(to_str(get(c, "team", "id")), to_str(get(c, "team", "abbreviation")))
+        t = c.get("team") or {}
+        names = tuple(n for n in (to_str(t.get("displayName")), to_str(t.get("location")),
+                                  to_str(t.get("name"))) if n)
+        team = Team(to_str(t.get("id")), to_str(t.get("abbreviation")), names)
         score = to_int(c.get("score"))
         if c.get("homeAway") == "home":
             home, home_score = team, score
@@ -193,6 +210,7 @@ def parse_play(p, home_id):
         end_distance=to_int(end.get("distance")),
         end_yards_to_endzone=yards_to_endzone(end, end_team, home_id),
         end_text=to_str(end.get("downDistanceText")),
+        stat_yardage=to_int(p.get("statYardage")),
     )
 
 
@@ -215,14 +233,33 @@ def parse_summary(data):
     # Collect plays from every drive, skipping ids we've already seen.
     drives = data.get("drives") or {}
     all_drives = list(drives.get("previous") or []) + [drives.get("current") or {}]
-    plays, seen = [], set()
+    plays, seen, drive_list, drive_ids = [], set(), [], set()
     for drive in all_drives:
+        if not drive.get("plays"):
+            continue
+        drive_id = to_str(drive.get("id"))
+        if drive_id and drive_id in drive_ids:
+            continue   # live: the current drive is listed twice
+        drive_ids.add(drive_id)
+        index = len(drive_list)
+        drive_list.append(Drive(id=drive_id, team_id=to_str(get(drive, "team", "id")),
+                                result=to_str(drive.get("result"))))
         for p in drive.get("plays") or []:
             play = parse_play(p, home.id)
             if play.id and play.id not in seen:
                 seen.add(play.id)
+                play.drive_index = index
                 plays.append(play)
     plays.sort(key=lambda play: play.sequence)
+
+    # Score when each drive started = score after the entry before its first play
+    started = set()
+    for k, play in enumerate(plays):
+        if play.drive_index >= 0 and play.drive_index not in started:
+            started.add(play.drive_index)
+            d = drive_list[play.drive_index]
+            d.home_start = plays[k - 1].home_score if k else 0
+            d.away_start = plays[k - 1].away_score if k else 0
 
     return GameData(
         id=to_str(comp.get("id")),
@@ -234,6 +271,7 @@ def parse_summary(data):
         clock_seconds=parse_clock(status.get("displayClock")),
         espn_spread=espn_spread,
         plays=plays,
+        drives=drive_list,
     )
 
 
