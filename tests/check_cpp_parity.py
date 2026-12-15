@@ -1,4 +1,4 @@
-"""Step 4: Check that the C++ live tracker agrees with Python.
+"""Check that the C++ live tracker agrees with Python.
 
 Two checks:
   1. MODEL: give Python and C++ the exact same feature rows -> same probabilities?
@@ -6,8 +6,8 @@ Two checks:
      with what nflverse recorded for the same moment of the same game.
 
 Run (after building live/ and running src/train.py):
-    python src/check_cpp_parity.py
-    python src/check_cpp_parity.py --game 2024_01_TEN_CHI
+    python tests/check_cpp_parity.py
+    python tests/check_cpp_parity.py --game 2024_01_TEN_CHI
 """
 
 import argparse
@@ -20,9 +20,9 @@ import numpy as np
 import pandas as pd
 from xgboost import XGBClassifier
 
-from features import FEATURES
-
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))  # so we can import our own src/features.py
+from features import FEATURES  # noqa: E402
 DATA_DIR = ROOT / "data"
 TRACKER = ROOT / "live" / "build" / "wp_tracker"
 

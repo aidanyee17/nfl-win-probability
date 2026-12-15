@@ -28,6 +28,7 @@ src/
   load_data.py         download play-by-play data
   features.py          build features and labels
   train.py             train and evaluate the models; exports models/wp_model.json
+tests/
   check_cpp_parity.py  check the C++ tracker matches Python
 live/        C++ live tracker (see below)
   src/espn.cpp      download + read ESPN's JSON
@@ -124,8 +125,8 @@ with `--spread X` (+X = home team favored by X), or the tracker uses 0 and warns
 ### Check C++ against Python
 
 ```bash
-python src/check_cpp_parity.py                       # default game: 2024_10_DET_HOU
-python src/check_cpp_parity.py --game 2024_01_TEN_CHI
+python tests/check_cpp_parity.py                       # default game: 2024_10_DET_HOU
+python tests/check_cpp_parity.py --game 2024_01_TEN_CHI
 ```
 
 1. **Model:** sends 2,000 rows through both Python and C++; probabilities must match.
