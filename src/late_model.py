@@ -6,6 +6,11 @@ Two ways to build it (train_late.py keeps whichever does better):
                   late win prob = sigmoid(main raw score + correction)
   separate:   its own model from scratch: late win prob = sigmoid(its raw score)
 
+Hand-off: so the win probability doesn't jump at 3:00, the two models are
+blended between 3:30 and 3:00 left in the 4th quarter:
+    final = (1 - w) * main win prob + w * late win prob
+with w sliding from 0 (3:30) to 1 (3:00). From 3:00 on, and in overtime, w = 1.
+
 No PyTorch here, only XGBoost (the two can't share a program on macOS).
 """
 
@@ -15,13 +20,28 @@ import numpy as np
 import pandas as pd
 from xgboost import XGBClassifier
 
-from config import LATE_MODEL_FILE
+from config import BLEND_START_SECONDS, LATE_GAME_SECONDS, LATE_MODEL_FILE
 
 INFO_FILE = LATE_MODEL_FILE.with_name("wp_late_info.json")   # which approach + inputs
 
 
 def sigmoid(z):
     return 1 / (1 + np.exp(-z))
+
+
+def blend_weight(qtr, seconds_left):
+    """How much the late-game model counts (0 to 1). Works on numbers or arrays.
+    seconds_left: game_seconds_remaining (in the 4th quarter = the quarter clock)."""
+    qtr, seconds_left = np.asarray(qtr), np.asarray(seconds_left, dtype=float)
+    ramp = (BLEND_START_SECONDS - seconds_left) / (BLEND_START_SECONDS - LATE_GAME_SECONDS)
+    return np.where(qtr >= 5, 1.0, np.where(qtr == 4, np.clip(ramp, 0.0, 1.0), 0.0))
+
+
+def blended_probability(main_raw, late_raw, weight):
+    """Final win probability: main model, late-game model, or a mix of both."""
+    weight = np.asarray(weight, dtype=float)
+    return (1 - weight) * sigmoid(np.asarray(main_raw, dtype=float)) + \
+        weight * sigmoid(np.asarray(late_raw, dtype=float))
 
 
 def model_inputs(approach, features):
