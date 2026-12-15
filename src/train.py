@@ -2,7 +2,8 @@
 
 Run:  python src/train.py
 Input:  data/features.parquet
-Output: models/logreg.joblib, models/xgb.json, models/test_games.txt
+Output: models/logreg.joblib, models/wp_model.json, models/feature_order.txt,
+        models/test_games.txt
 """
 
 from pathlib import Path
@@ -91,7 +92,10 @@ def main():
     # --- Save models so the notebook (and later, the live app) can use them ---
     MODEL_DIR.mkdir(exist_ok=True)
     joblib.dump(logreg, MODEL_DIR / "logreg.joblib")
-    xgb.save_model(MODEL_DIR / "xgb.json")
+    # wp_model.json is the file the C++ live tracker loads
+    xgb.save_model(MODEL_DIR / "wp_model.json")
+    # The C++ side must send features in EXACTLY this order, one name per line
+    (MODEL_DIR / "feature_order.txt").write_text("\n".join(FEATURES) + "\n")
     (MODEL_DIR / "test_games.txt").write_text("\n".join(sorted(test["game_id"].unique())))
     print(f"\nSaved models to {MODEL_DIR}")
 
