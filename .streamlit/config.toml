@@ -1,0 +1,7 @@
+# Streamlit settings for app/app.py (read when you run `streamlit run` from the project folder)
+[theme]
+base = "light"
+primaryColor = "#f47230"
+
+[browser]
+gatherUsageStats = false
