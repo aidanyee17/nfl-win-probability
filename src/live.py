@@ -143,6 +143,8 @@ def csv_row(game, s, p):
         "home_team": game.home.abbr, "away_team": game.away.abbr,
         "home_score": s.home_score, "away_score": s.away_score,
         "posteam": pos.abbr, "defteam": opp.abbr, "situation": s.situation,
+        # ESPN's text for the play that just happened (the row describes the moment after it)
+        "description": game.plays[s.play_index].text if s.play_index < len(game.plays) else "",
         "halftime": int(s.halftime), "kickoff_next": int(s.kickoff_next),
         **s.features, **late_inputs,
         # the steps (posteam view); the corrections are in log-odds
