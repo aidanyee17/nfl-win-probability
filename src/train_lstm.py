@@ -9,21 +9,27 @@ XGBoost stays frozen; only the LSTM learns. Like boosting, the LSTM only has to
 learn what XGBoost gets wrong.
 
 Run (after src/train.py, src/sequences.py and src/score_baselines.py):
-    python src/train_lstm.py
+    python src/train_lstm.py                  train, then print the report
+    python src/train_lstm.py --evaluate-only  just the report, using the saved LSTM
+
+The report compares the models on the test games, saves a calibration plot to
+reports/, and shows the plays where the LSTM changed XGBoost's answer the most.
 """
 
+import argparse
 import copy
 import time
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import matplotlib
 import torch
-from sklearn.metrics import log_loss
+from sklearn.metrics import accuracy_score, log_loss
 from torch import nn
 
 from features import LABEL
-from lstm_model import (CorrectionLSTM, load_baseline_scores, pick_device,
+from lstm_model import (CorrectionLSTM, load_baseline_scores, load_lstm, pick_device,
                         predict_corrections, save_lstm, sigmoid)
 from sequences import Scaler
 from train import split_by_game
@@ -32,6 +38,12 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
 MODEL_DIR = ROOT / "models"
 SCALER_FILE = MODEL_DIR / "lstm_scaler.json"
+REPORTS_DIR = ROOT / "reports"
+
+matplotlib.use("Agg")   # draw plots to files, no window needed
+import matplotlib.pyplot as plt  # noqa: E402
+
+BLUE, AQUA, INK, MUTED = "#257de0", "#00b894", "#191919", "#666666"
 
 SEED = 42
 BATCH_SIZE = 512
@@ -134,19 +146,121 @@ def train(splits, device):
     return model
 
 
+# ---------- Report ----------
+
+def comparison_table(test, xgb_wp, combined_wp):
+    y = test["y"]
+    rows = [
+        ("Logistic regression", test["logreg"]),
+        ("XGBoost alone", xgb_wp),
+        ("XGBoost + LSTM", combined_wp),
+        ("nflverse wp", test["df"]["wp"].to_numpy()),
+        ("nflverse vegas_wp", test["df"]["vegas_wp"].to_numpy()),
+    ]
+    # Score everyone on the same plays (a few plays could lack nflverse values)
+    ok = ~np.isnan(rows[3][1]) & ~np.isnan(rows[4][1])
+    print(f"\nResults on {ok.sum():,} plays from {test['df']['game_id'].nunique()} test games:")
+    print(f"  {'Model':<22} {'Log loss':>9} {'Accuracy':>9}")
+    for name, prob in rows:
+        print(f"  {name:<22} {log_loss(y[ok], prob[ok]):9.4f} "
+              f"{accuracy_score(y[ok], prob[ok] > 0.5):9.1%}")
+    print("  (nflverse wp has no betting line; vegas_wp does, like our models.)")
+
+
+def calibration_plot(y, xgb_wp, combined_wp, path):
+    """If a model says 70%, does that team win about 70% of the time?"""
+    bins = np.linspace(0, 1, 11)
+    fig, ax = plt.subplots(figsize=(6, 6))
+    ax.plot([0, 1], [0, 1], color="#cccccc", lw=1, zorder=0)
+    ax.text(0.97, 0.91, "perfect", color=MUTED, fontsize=9, ha="right", rotation=45)
+    for name, prob, color, style in [("XGBoost alone", xgb_wp, BLUE, "--"),
+                                     ("XGBoost + LSTM", combined_wp, AQUA, "-")]:
+        which = np.clip(np.digitize(prob, bins) - 1, 0, 9)
+        predicted = [prob[which == b].mean() for b in range(10) if (which == b).any()]
+        actual = [y[which == b].mean() for b in range(10) if (which == b).any()]
+        ax.plot(predicted, actual, style, color=color, lw=1.5, marker="o", ms=5, label=name)
+    ax.set(xlim=(0, 1), ylim=(0, 1))
+    ax.set_xlabel("Predicted win probability", color=MUTED)
+    ax.set_ylabel("How often that team actually won", color=MUTED)
+    ax.set_title("Calibration on test games", loc="left", color=INK)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.tick_params(colors=MUTED)
+    ax.legend(frameon=False, loc="upper left")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    print(f"\nSaved calibration plot to {path}")
+
+
+def biggest_changes(test, xgb_wp, combined_wp, corrections, n=5):
+    """The plays where the LSTM moved XGBoost's answer the most, with the plays before."""
+    pbp = pd.read_parquet(DATA_DIR / "pbp_2021_2024.parquet",
+                          columns=["game_id", "play_id", "order_sequence", "posteam", "desc"])
+    pbp = pbp[pbp["posteam"].notna()].sort_values(["game_id", "order_sequence"])
+
+    change = combined_wp - xgb_wp
+    print(f"\nThe {n} plays where the LSTM changed XGBoost's answer the most:")
+    for i in np.argsort(-np.abs(change))[:n]:
+        play = test["df"].iloc[i]
+        game = pbp[pbp["game_id"] == play["game_id"]].reset_index(drop=True)
+        k = game.index[game["play_id"] == play["play_id"]][0]
+        clock = int(play["game_seconds_remaining"])
+        print(f"\n  {play['game_id']}  Q{int(play['qtr'])}  {play['posteam']} ball, "
+              f"score diff {int(play['score_differential']):+d}, "
+              f"{clock // 60}:{clock % 60:02d} left in game")
+        print(f"  XGBoost {xgb_wp[i]:.1%} -> with LSTM {combined_wp[i]:.1%} "
+              f"(correction {corrections[i]:+.2f} log-odds). "
+              f"{play['posteam']} {'won' if play[LABEL] else 'lost'}.")
+        print("  Plays leading up to it:")
+        for _, prev in game.iloc[max(0, k - 3):k + 1].iterrows():
+            marker = "now ->" if prev["play_id"] == play["play_id"] else "      "
+            print(f"    {marker} [{prev['posteam']}] {prev['desc'][:95]}")
+
+
+def evaluate(model, splits):
+    test = splits["test"]
+    corrections = predict_corrections(model, test["X"])
+    xgb_wp = sigmoid(test["xgb"])
+    combined_wp = sigmoid(test["xgb"] + corrections)
+
+    comparison_table(test, xgb_wp, combined_wp)
+
+    change = np.abs(combined_wp - xgb_wp)
+    print(f"\nHow big are the LSTM's corrections (test plays)?")
+    print(f"  average size: {np.abs(corrections).mean():.3f} log-odds, "
+          f"{change.mean():.2%} win probability")
+    print(f"  90% of plays changed by less than {np.quantile(change, 0.9):.2%}; "
+          f"biggest change {change.max():.1%}")
+
+    REPORTS_DIR.mkdir(exist_ok=True)
+    calibration_plot(test["y"], xgb_wp, combined_wp, REPORTS_DIR / "calibration_lstm.png")
+    biggest_changes(test, xgb_wp, combined_wp, corrections)
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--evaluate-only", action="store_true",
+                        help="skip training; report on the saved models/wp_lstm.pt")
+    args = parser.parse_args()
+
     splits, scaler = load_splits()
     for name, s in splits.items():
         print(f"{name:<5} {s['df']['game_id'].nunique():4} games  {len(s['y']):7,} plays")
 
-    device = pick_device()
-    print(f"Training on: {device}")
-    model = train(splits, device)
+    if args.evaluate_only:
+        model = load_lstm()
+    else:
+        device = pick_device()
+        print(f"Training on: {device}")
+        model = train(splits, device)
+        MODEL_DIR.mkdir(exist_ok=True)
+        scaler.save(SCALER_FILE)
+        save_lstm(model.cpu())
+        print(f"Saved the LSTM to {MODEL_DIR / 'wp_lstm.pt'} "
+              f"and scaling values to {SCALER_FILE}")
 
-    MODEL_DIR.mkdir(exist_ok=True)
-    scaler.save(SCALER_FILE)
-    save_lstm(model.cpu())
-    print(f"Saved the LSTM to {MODEL_DIR / 'wp_lstm.pt'} and scaling values to {SCALER_FILE}")
+    evaluate(model.cpu(), splits)
 
 
 if __name__ == "__main__":
