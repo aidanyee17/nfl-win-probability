@@ -1,6 +1,8 @@
 # Big/generated files - recreate them by running the scripts
 data/
 models/
+# charts made by src/test_game.py
+reports/games/
 
 # Python virtual environment and caches
 .venv/
