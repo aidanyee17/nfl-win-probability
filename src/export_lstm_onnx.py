@@ -33,8 +33,11 @@ def main():
         input_names=["sequences"], output_names=["correction"],
         # the batch size can change (1 play live, thousands when testing)
         dynamic_shapes={"x": {0: torch.export.Dim("batch")}},
-        dynamo=True,   # the newer exporter (needs onnxscript)
+        dynamo=True,          # the newer exporter (needs onnxscript)
+        external_data=False,  # keep the weights inside the .onnx file (one file to copy)
     )
+    leftover = ONNX_FILE.with_name(ONNX_FILE.name + ".data")   # from older exports
+    leftover.unlink(missing_ok=True)
     onnx.checker.check_model(onnx.load(ONNX_FILE))   # is the file well-formed?
     print(f"Saved {ONNX_FILE} (input 'sequences' [batch, {SEQ_LEN}, {len(SEQ_FEATURES)}], "
           f"output 'correction' [batch])")
