@@ -8,6 +8,8 @@ Predicts, after every play, the chance that the team with the ball wins the game
   minutes and overtime (plus logistic regression as a baseline).
 - **Live tracker:** follows a live game on ESPN and prints, after every play,
   each model's win probability and the final one.
+- **Website:** a Streamlit site that replays games and follows live ones from
+  the tracker's CSV files (see [Website](#website)).
 
 ```
 Q4 0:40 | CAR 13 - GB 13 | CAR ball, 1st & 10 at GB 31 | XGB 28.9% | +LSTM 67.0% | +late 72.5% | CAR win prob: 72.5%
@@ -56,6 +58,9 @@ src/
   train_late.py        late-game: train, compare versions, save models/wp_late.json
   late_model.py        late-game: load + predict, and the 3:30-3:00 blend
   report_late.py       late-game: results on 2025, calibration, example games
+  make_game_csvs.py    website: save tracker CSVs for finished games -> data/games/
+app/
+  app.py               the website (Streamlit): reads data/games/ and reports/
 tests/
   check_live_features.py   checks live replay = offline pipeline (features + all models)
   test_lstm_onnx.py        checks the ONNX LSTM matches PyTorch
@@ -63,6 +68,7 @@ notebooks/
   explore.ipynb        plots win probability over one game
 splits/                the fixed validation and test games
 reports/               results and charts from the XGBoost + LSTM report
+data/games/            game CSVs for the website (in git)
 data/                  downloaded data   (created by scripts, not in git)
 models/                trained models    (created by scripts, not in git)
 ```
@@ -201,6 +207,37 @@ games: 2024_10_DET_HOU, 2025_09_CAR_GB (tied in the last 3 minutes), 2025_03_GB_
 (share of paired plays within 1 point). A few plays can't be paired because
 ESPN skips a play or records its clock a few seconds off; the leftover LSTM
 differences come from ESPN's clock and the yardage on a few fumbles.
+
+## Website
+
+```bash
+source .venv/bin/activate
+streamlit run app/app.py
+```
+
+Then open **http://localhost:8501** in your browser (Streamlit usually opens it
+for you). Stop it with Ctrl+C in the terminal.
+
+The site only **reads files**; it never runs the models:
+
+| Page | What it shows | Reads |
+|---|---|---|
+| Game replay | pick a game; the home team's win probability over game time, each model step, a slider to scrub through plays, and the 5 biggest swings | `data/games/` |
+| Live game | follows a game the tracker is recording, re-reading the CSV every 10 seconds | the tracker's `--csv` file |
+| Model results | the results tables and charts | `reports/` |
+| How it works | the three models in plain language | - |
+
+**Add games:** `python src/make_game_csvs.py 2025_14_KC_DEN` replays finished
+games with the live tracker and saves `data/games/<game_id>.csv` plus a row in
+`data/games/index.csv`. Without arguments it (re)makes the default 10 games:
+5 comebacks, 2 playoff games and 3 close finishes from 2025.
+
+**Watch a live game:** in one terminal start the tracker with a CSV, in another
+run the site and open the Live game page:
+
+```bash
+python src/live.py --game <ESPN game id> --csv data/live.csv
+```
 
 ## XGBoost + LSTM
 
