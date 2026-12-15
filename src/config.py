@@ -24,3 +24,11 @@ FEATURES_FILE = DATA_DIR / "features.parquet"
 # 0.9: last season counts 1.0, the one before 0.9, then 0.81, ... (2006 counts about 0.14).
 # 1.0 = every season counts the same.
 SEASON_WEIGHT_DECAY = 0.9
+
+# --- Late-game model (src/late_features.py, src/train_late.py) ---
+LATE_GAME_SECONDS = 180      # the late-game model covers the last 3:00 of Q4, plus overtime
+BLEND_START_SECONDS = 210    # from 3:30 to 3:00 it slides in from 0% to 100%
+LATE_PLOT_SECONDS = 300      # we also keep plays from 5:00 left, for charts
+LATE_TEST_SEASON = 2025      # this whole season is held out to test the late-game model
+LATE_FILE = DATA_DIR / "late_plays.parquet"
+LATE_MODEL_FILE = MODEL_DIR / "wp_late.json"
