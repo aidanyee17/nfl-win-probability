@@ -6,7 +6,10 @@ and adds a correction to XGBoost's raw score (the log-odds):
     win probability = sigmoid(XGBoost raw score + LSTM correction)
 
 XGBoost stays frozen; only the LSTM learns. Like boosting, the LSTM only has to
-learn what XGBoost gets wrong.
+learn what XGBoost gets wrong. On training games it sees XGBoost's OUT-OF-FOLD
+scores (score_baselines.py), so it learns XGBoost's real mistakes, not the
+too-good scores XGBoost gives plays it trained on. Recent seasons count more
+(SEASON_WEIGHT_DECAY in config.py).
 
 Run (after src/train.py, src/sequences.py and src/score_baselines.py):
     python src/train_lstm.py                  train, then print the report
@@ -33,7 +36,7 @@ from features import LABEL
 from lstm_model import (CorrectionLSTM, load_baseline_scores, load_lstm, pick_device,
                         predict_corrections, save_lstm, sigmoid)
 from sequences import Scaler
-from training_data import split_games
+from training_data import season_weights, split_games
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
@@ -50,9 +53,9 @@ SEED = 42
 BATCH_SIZE = 512
 LEARNING_RATE = 1e-3
 MAX_EPOCHS = 20
-# The LSTM starts memorizing the training games within about one epoch, so we
-# check the validation games every EVAL_EVERY batches instead of once an epoch.
-EVAL_EVERY = 50
+# The LSTM can start memorizing the training games within an epoch, so we check
+# the validation games every EVAL_EVERY batches instead of once an epoch.
+EVAL_EVERY = 200
 PATIENCE = 6          # stop after this many checks without a better validation score
 
 
@@ -77,8 +80,12 @@ def load_splits():
         scores = load_baseline_scores(part)
         splits[name] = {"df": part, "X": scaler.transform(X[rows]),
                         "y": part[LABEL].to_numpy(dtype=np.float32),
-                        "xgb": scores["xgb_raw"].to_numpy(dtype=np.float32),  # frozen XGBoost log-odds
+                        # frozen XGBoost log-odds: out-of-fold for training games,
+                        # the full model for validation/test games
+                        "xgb": scores["xgb_lstm"].to_numpy(dtype=np.float32),
+                        "weight": season_weights(part["season"]),
                         "logreg": scores["logreg_wp"].to_numpy()}
+    del X
     return splits, scaler
 
 
@@ -93,11 +100,12 @@ def train(splits, device):
     fit = splits["fit"]
     model = CorrectionLSTM(n_features=fit["X"].shape[2]).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE)
-    loss_fn = nn.BCEWithLogitsLoss()   # log loss, computed from log-odds
+    loss_fn = nn.BCEWithLogitsLoss(reduction="none")   # log loss per play, from log-odds
 
-    X = torch.tensor(fit["X"])
+    X = torch.from_numpy(fit["X"])
     xgb_score = torch.tensor(fit["xgb"])
     y = torch.tensor(fit["y"])
+    weight = torch.tensor(fit["weight"])                # recent seasons count more
     generator = torch.Generator().manual_seed(SEED)
 
     # Before training the combined model must equal XGBoost exactly
@@ -115,7 +123,9 @@ def train(splits, device):
             batch = order[i:i + BATCH_SIZE]
             correction = model(X[batch].to(device))
             # XGBoost's score is a fixed number here: only the LSTM learns
-            loss = loss_fn(xgb_score[batch].to(device) + correction, y[batch].to(device))
+            per_play = loss_fn(xgb_score[batch].to(device) + correction, y[batch].to(device))
+            w = weight[batch].to(device)
+            loss = (per_play * w).sum() / w.sum()
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
