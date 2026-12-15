@@ -2,14 +2,15 @@
 
 Predicts, after every play, the chance that the team with the ball wins the game.
 
-- **Model:** trained on NFL play-by-play data (2006–2025, about 800,000 plays)
-  from [nflverse](https://github.com/nflverse), with logistic regression,
-  XGBoost, and an LSTM that corrects XGBoost using the last 10 plays.
-- **Live tracker:** follows a live game on ESPN and prints the win probability
-  after every play.
+- **Models:** trained on NFL play-by-play data (2006–2025, about 800,000 plays)
+  from [nflverse](https://github.com/nflverse): XGBoost, an LSTM that corrects
+  XGBoost using the last 10 plays, and a late-game model for the last 3
+  minutes and overtime (plus logistic regression as a baseline).
+- **Live tracker:** follows a live game on ESPN and prints, after every play,
+  each model's win probability and the final one.
 
 ```
-Q2 0:25 | PIT 6 - JAX 17 | PIT ball, 1st & 10 at JAX 31 | PIT win prob: 12.4% | JAX (home): 87.6%
+Q4 0:40 | CAR 13 - GB 13 | CAR ball, 1st & 10 at GB 31 | XGB 28.9% | +LSTM 67.0% | +late 72.5% | CAR win prob: 72.5%
 ```
 
 ## Results
@@ -39,8 +40,10 @@ src/
   features.py          2. build features and labels (the official feature list)
   train.py             3. train + evaluate; saves models/wp_model.json
   live.py              live tracker: run this to follow a game
-  espn.py                - downloads and reads ESPN's game data
-  live_features.py       - turns ESPN plays into the model's features
+  espn.py                - downloads and reads ESPN's game data (plays, drives)
+  live_features.py       - turns ESPN plays into the features (main + late-game)
+  live_sequences.py      - builds the LSTM's 10-play sequences from ESPN
+  live_models.py         - runs XGBoost -> LSTM -> late-game, as trained
   sequences.py         XGBoost + LSTM: build the last-10-plays sequences
   score_baselines.py   XGBoost + LSTM: save XGBoost's scores for every play
   lstm_model.py        XGBoost + LSTM: the LSTM correction model
@@ -49,8 +52,12 @@ src/
   test_game.py         XGBoost + LSTM: see one test game play by play
   plot_game_lstm.py    XGBoost + LSTM: compare both on one game
   export_lstm_onnx.py  XGBoost + LSTM: export the LSTM to models/wp_lstm.onnx
+  late_features.py     late-game: plays + features (shared with the live tracker)
+  train_late.py        late-game: train, compare versions, save models/wp_late.json
+  late_model.py        late-game: load + predict, and the 3:30-3:00 blend
+  report_late.py       late-game: results on 2025, calibration, example games
 tests/
-  check_live_features.py   checks live features match the training data
+  check_live_features.py   checks live replay = offline pipeline (features + all models)
   test_lstm_onnx.py        checks the ONNX LSTM matches PyTorch
 notebooks/
   explore.ipynb        plots win probability over one game
@@ -97,12 +104,47 @@ python src/live.py                                  # pick one of today's games,
 python src/live.py --game 401873123                 # follow a game by its ESPN id
 python src/live.py --replay 401873122               # replay a finished game (for testing)
 python src/live.py --replay 401873122 --delay 500   # ...with a pause between plays
-python src/live.py --help                           # all options
+python src/live.py --replay 401772872 --csv game.csv   # also save every number to a CSV
+python src/live.py --simple                         # only the final win probability
+python src/live.py --help                           # all options (--spread, --no-lstm, --no-late)
 ```
 
 The ESPN game id is the number in an ESPN game URL (`.../game/_/gameId/401873122`).
 Live mode checks ESPN every 10 seconds; press Ctrl+C to stop. Network errors are
 reported and retried; halftime and the end of the game are announced.
+
+### What each line shows
+
+```
+Q4 3:01 | CAR 13 - GB 6 | GB ball, 2nd & Goal at CAR 3 | XGB 64.0% | +LSTM 56.6% | +late 56.3% (97%) | GB win prob: 56.3%
+```
+
+Every number is the win probability of the team with the ball, after each step:
+
+| Step | What it is |
+|---|---|
+| `XGB` | XGBoost alone (`models/wp_model.json`) |
+| `+LSTM` | XGBoost + the LSTM's correction from the last 10 plays (`models/wp_lstm.onnx`, run with onnxruntime: no PyTorch needed) |
+| `+late` | XGBoost + the late-game model's correction (`models/wp_late.json`). `-` = not late yet. `(97%)` = how much it counts during the 3:30-3:00 hand-off |
+| `win prob` | the final number: `+LSTM` until 3:30 left in the 4th quarter, `+late` from 3:00 on and in overtime, a blend in between |
+
+**Why does `+late` start from XGBoost, not from `+LSTM`?** That's how it was
+trained: `train_late.py` gave the late-game model XGBoost's raw score (as its
+starting point and as an input), never the LSTM's. Adding it on top of the
+LSTM would give it numbers it never saw in training and partly count the same
+correction twice. So in the late game its correction *replaces* the LSTM's,
+and the blend hands over smoothly from one to the other.
+
+**Fallbacks:** if a step can't run (a model file is missing, onnxruntime isn't
+installed, or a play is missing late-game data), that play uses the step
+before it, and the tracker prints a short warning once.
+
+**CSV (`--csv`)**, one row per play, for building on (e.g. a website):
+situation (`period`, `clock_seconds`, teams, scores, `posteam`, `situation`),
+all main and late-game inputs, and every step: `xgb_raw`, `xgb_wp`,
+`lstm_correction`, `lstm_wp`, `late_correction`, `late_wp`, `late_weight`,
+`final_wp`, `home_final_wp`. The corrections are in log-odds; empty = that step
+didn't run. In live mode the file is rewritten after each update.
 
 ### How live features are built
 
@@ -119,19 +161,46 @@ Every feature is from the view of the team with the ball, the same as in trainin
 After a score (or at halftime) the next snap is a kickoff, so the tracker
 estimates "receiving team, 1st & 10 at its own 30".
 
+**LSTM sequences:** ESPN's plays are turned into a table with nflverse's
+columns, and the same `build_sequences()` as training builds the last 10 plays.
+To look like nflverse: kickoffs belong to the receiving team, each touchdown
+gets its own extra-point (or two-point) row, Q1 and Q3 end with an "END
+QUARTER" row, lost fumbles are read from "RECOVERED by TEAM", and first downs
+include automatic ones from penalties.
+
+**Late-game inputs** come from the same functions as training
+(`src/late_features.py`). See [the late-game model](#late-game-model) for the list.
+
+**Lost challenges cost a timeout:** "Carolina challenged ... Upheld ... (Timeout
+#1.)" is charged to the challenging team.
+
 **Missing betting line:** ESPN drops the line for old games. Pass it yourself
 with `--spread X` (+X = home team favored by X), or the tracker uses 0 and warns you.
 
-### Check the live features
+### Check the live tracker
 
 ```bash
-python tests/check_live_features.py                       # default game: 2024_10_DET_HOU
-python tests/check_live_features.py --game 2024_01_TEN_CHI
+python tests/check_live_features.py                        # 4 default games
+python tests/check_live_features.py --game 2024_01_TEN_CHI  # any games (nflverse ids)
 ```
 
-Replays a 2024 game from ESPN with the live code and compares every feature with
-nflverse's values for the same moments. A few plays can't be paired up because
-ESPN occasionally skips a play or records its clock a few seconds off.
+Replays games from ESPN with the live code and compares, for the same moments,
+with the offline pipeline on nflverse's data (same model files): the main
+features, the late-game inputs, and every step (XGB, +LSTM, +late, final). A
+step passes if at least 95% of plays are within 1 percentage point. Default
+games: 2024_10_DET_HOU, 2025_09_CAR_GB (tied in the last 3 minutes), 2025_03_GB_CLE
+(field goal at 0:02) and 2025_05_SF_LA (overtime). Last run:
+
+| Game | Plays paired | XGB | +LSTM | +late | final |
+|---|---|---|---|---|---|
+| 2024_10_DET_HOU | 138 / 149 | 100% | 99.3% | 100% | 99.3% |
+| 2025_09_CAR_GB | 128 / 134 | 100% | 100% | 100% | 100% |
+| 2025_03_GB_CLE | 148 / 152 | 100% | 100% | 100% | 100% |
+| 2025_05_SF_LA | 160 / 169 | 99.4% | 99.4% | 100% | 99.4% |
+
+(share of paired plays within 1 point). A few plays can't be paired because
+ESPN skips a play or records its clock a few seconds off; the leftover LSTM
+differences come from ESPN's clock and the yardage on a few fumbles.
 
 ## XGBoost + LSTM
 
@@ -238,7 +307,118 @@ XGBoost and saves its scores, and the PyTorch scripts only read them.
 3. `raw` = XGBoost's raw score (log-odds) from `models/wp_model.json`.
 4. Win probability = `1 / (1 + exp(-(raw + correction)))`.
 
-The live tracker still uses XGBoost alone.
+The live tracker uses it (see [Live tracker](#live-tracker)).
+
+## Late-game model
+
+A specialist for the **last 3:00 of the 4th quarter and overtime**, where XGBoost
+is weakest (it doesn't know a kneel-down ends the game, or how much a tie with
+40 seconds left in field goal range is worth). The main model stays as it is;
+this one takes over late.
+
+**Data:** every play with 3:00 or less left in Q4, plus overtime, 2006–2024
+(59,991 plays), weighted by season like the main model. **All of 2025** (284
+games, 3,321 plays) is held out as a test season the late-game model never sees.
+The main model *did* train on 2025, so on 2025 it's scored with its
+out-of-fold scores (from an XGBoost that never saw that game), for a fair comparison.
+
+**Extra inputs** (on top of the main model's 11):
+
+| Input | Meaning |
+|---|---|
+| `score_possessions` | score difference in possessions (1-8 points = 1 score) |
+| `kneel_can_end` | the leader has the ball and can kneel out the clock |
+| `fg_range` | within 35 yards of the end zone |
+| `trailer_timeouts`, `trailer_stops` | the trailing team's timeouts (+1 if the two-minute warning is still to come) |
+| `seconds_per_stop` | seconds left / (stops + 1): can the trailing team stop the clock enough? |
+| `two_min_warning_ahead` | the two-minute warning hasn't happened yet |
+| `clock_running` | the clock was running after the last play |
+| `plays_left` | rough snaps left: 1 per 30 seconds + 1 per timeout/two-minute warning |
+| momentum (11 inputs) | points by each team over the last 2 drives, how the previous drive ended (TD, FG, punt, turnover, downs, missed FG), turnovers forced in the last 2 drives |
+
+**How it's built:** like the LSTM, *on top of* the main model. It starts from
+XGBoost's raw score and a small XGBoost learns a correction:
+`late win prob = sigmoid(XGBoost raw score + correction)`. It also sees the raw
+score as an input. `train_late.py` trains 4 versions, 5 times each, and keeps
+the best on validation games (never on 2025):
+
+| Version (2025 late-game plays) | Log loss |
+|---|---|
+| main model alone | 0.3185 |
+| correction on top of the main model | 0.2769 |
+| **correction, no momentum (kept)** | **0.2736** |
+| separate model from scratch | 0.2753 |
+| separate, no momentum | 0.2723 |
+
+The correction version won on validation games (0.2638 vs 0.2657), so it's the
+one kept. On 2025 the separate version without momentum came out slightly
+better (0.2723); the gap is small either way.
+
+**Did momentum help? No.** The trees did use it (about 5% of the gain), but
+shuffling the momentum inputs made 2025 log loss slightly *better*, and the
+versions without momentum did better on 2025 (0.2736 vs 0.2769) and the same on
+validation. Late in a game, the score, clock, field position and timeouts
+already say what matters; recent drives add noise. The kept model has no momentum inputs.
+
+![Feature importance](reports/late_feature_importance.png)
+
+### Results on 2025
+
+| Model (3,321 plays, last 3:00 + OT) | Log loss | Accuracy |
+|---|---|---|
+| Main model alone | 0.3185 | 84.4% |
+| **Main + late-game model** | **0.2743** | 86.0% |
+| nflverse `wp` | 0.2777 | 86.3% |
+| nflverse `vegas_wp` | 0.2659 | 86.4% |
+
+![Late-game calibration](reports/late_calibration.png)
+
+The games it changed most are all ties late in the game, where the team with
+the ball near field goal range is a big favorite and the main model doesn't
+see it (e.g. CAR at GB, tied with 0:40 left at the GB 31: 23.5% -> 66.1%; CAR won).
+
+![Biggest changes](reports/late_games.png)
+
+### Hand-off (3:30 to 3:00)
+
+The late-game model slides in from 0% at 3:30 to 100% at 3:00 left
+(`late_model.blend_weight`), so the number doesn't jump at 3:00. On 2025 the
+average jump caused by switching models drops from 4.7 to 3.5 points. In about
+1 game in 5 no snap falls between 3:30 and 3:00 (the clock ran through), so the
+switch still happens between two plays. In the hand-off zone the late-game
+model is a little *worse* (0.3379 vs 0.3347): it was trained only on 3:00 and under.
+
+### Inputs a live tracker must send
+
+`models/wp_late.json` (XGBoost) with `models/wp_late_info.json` (approach +
+input order). For each play, in this order:
+
+1. The main model's 11 features: `score_differential`, `game_seconds_remaining`,
+   `half_seconds_remaining`, `down`, `ydstogo`, `yardline_100`,
+   `posteam_timeouts_remaining`, `defteam_timeouts_remaining`, `home`,
+   `receive_2h_ko`, `spread_line`
+2. `score_possessions`, `kneel_can_end`, `fg_range`, `trailer_timeouts`,
+   `trailer_stops`, `seconds_per_stop`, `two_min_warning_ahead`, `clock_running`,
+   `plays_left`
+3. `main_raw`: XGBoost's raw score (log-odds) for the same play
+
+Then `late raw = main_raw + (sum of the trees in wp_late.json)` (pass `main_raw`
+as XGBoost's *base margin*; the file's own base score is not used), and
+`late win prob = 1 / (1 + exp(-late raw))`. Most inputs are simple formulas of
+the main features (see `situation_features()` in `src/late_features.py`). The
+ones that need the play-by-play are `clock_running` (from the last play's text:
+incomplete, out of bounds, timeout, penalty, score, change of possession,
+two-minute warning, new quarter) and the timeout counts (including lost
+challenges). The Python tracker builds all of them from ESPN (`late_inputs()` in
+`src/live_features.py`); `tests/check_live_features.py` checks they match nflverse's.
+
+### Retrain
+
+```bash
+python src/late_features.py   # late-game plays + features   -> data/late_plays.parquet
+python src/train_late.py      # 4 versions, keep the best     -> models/wp_late.json, reports/
+python src/report_late.py     # 2025 results + charts         -> reports/
+```
 
 ## How it works
 
@@ -254,7 +434,11 @@ The live tracker still uses XGBoost alone.
 
 ## Known limits
 
-- XGBoost alone doesn't know when a game is basically over (e.g. down 3 with 9
-  seconds left at your own 20 still shows about 17%) and doesn't treat overtime
-  specially. The LSTM corrects some late-game cases, but the live tracker uses
-  XGBoost alone for now.
+- XGBoost alone doesn't know when a game is basically over and doesn't treat
+  overtime specially. The late-game model fixes much of this from 3:00 left,
+  but before 3:30 the tracker relies on XGBoost + LSTM.
+- The late-game model was trained on top of XGBoost alone. Retraining it on top
+  of XGBoost + LSTM would need out-of-fold LSTM scores for the training games
+  (training the LSTM 5 times).
+- ESPN sometimes drops the betting line (the tracker then uses 0 unless you pass
+  `--spread`), and its clock can be a few seconds off from the official one.
