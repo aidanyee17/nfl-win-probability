@@ -1,5 +1,7 @@
 # Big/generated files - recreate them by running the scripts
-data/
+data/*
+# ...except the game CSVs the website shows (src/make_game_csvs.py)
+!data/games/
 models/
 # charts made by src/test_game.py
 reports/games/
