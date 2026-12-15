@@ -1,0 +1,12 @@
+# Big/generated files - recreate them by running the scripts
+data/
+models/
+
+# Python virtual environment and caches
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Mac
+.DS_Store
