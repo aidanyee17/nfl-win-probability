@@ -1,0 +1,12 @@
+{
+  "description": "Original model: trained on 2021-2024 only (726 training games), same 228 test games",
+  "test_games": 228,
+  "test_plays": 33311,
+  "results": {
+    "Logistic regression": {"log_loss": 0.4669, "accuracy": 0.768},
+    "XGBoost alone":       {"log_loss": 0.4577, "accuracy": 0.778},
+    "XGBoost + LSTM":      {"log_loss": 0.4588, "accuracy": 0.779},
+    "nflverse wp":         {"log_loss": 0.4940, "accuracy": 0.738},
+    "nflverse vegas_wp":   {"log_loss": 0.4462, "accuracy": 0.782}
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "xgboost_alone": 0.4542,
+  "points": [
+    {
+      "fraction": 0.25,
+      "games": 1252,
+      "test_log_loss_by_seed": [
+        0.4574,
+        0.4539,
+        0.4536
+      ],
+      "average": 0.455
+    },
+    {
+      "fraction": 0.5,
+      "games": 2504,
+      "test_log_loss_by_seed": [
+        0.4564,
+        0.4531,
+        0.4527
+      ],
+      "average": 0.454
+    },
+    {
+      "fraction": 0.75,
+      "games": 3755,
+      "test_log_loss_by_seed": [
+        0.4527,
+        0.4527,
+        0.4514
+      ],
+      "average": 0.4523
+    },
+    {
+      "fraction": 1.0,
+      "games": 5007,
+      "test_log_loss_by_seed": [
+        0.4516,
+        0.4527,
+        0.4522
+      ],
+      "average": 0.4522
+    }
+  ]
+}

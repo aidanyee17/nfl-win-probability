@@ -21,6 +21,7 @@ reports/, and shows the plays where the LSTM changed XGBoost's answer the most.
 
 import argparse
 import copy
+import json
 import time
 from pathlib import Path
 
@@ -31,7 +32,7 @@ import torch
 from sklearn.metrics import accuracy_score, log_loss
 from torch import nn
 
-from config import PBP_FILE
+from config import PBP_FILE, SEASONS
 from features import LABEL
 from lstm_model import (CorrectionLSTM, load_baseline_scores, load_lstm, pick_device,
                         predict_corrections, save_lstm, sigmoid)
@@ -43,6 +44,8 @@ DATA_DIR = ROOT / "data"
 MODEL_DIR = ROOT / "models"
 SCALER_FILE = MODEL_DIR / "lstm_scaler.json"
 REPORTS_DIR = ROOT / "reports"
+OLD_RESULTS_FILE = REPORTS_DIR / "results_2021_2024.json"   # the original model, for comparison
+RESULTS_FILE = REPORTS_DIR / "results.json"                 # this run
 
 matplotlib.use("Agg")   # draw plots to files, no window needed
 import matplotlib.pyplot as plt  # noqa: E402
@@ -94,9 +97,10 @@ def val_log_loss(model, split):
     return log_loss(split["y"], sigmoid(split["xgb"] + corrections))
 
 
-def train(splits, device):
+def train(splits, device, seed=SEED, verbose=True):
     """Train the LSTM correction with early stopping on the validation games."""
-    torch.manual_seed(SEED)
+    say = print if verbose else (lambda *args, **kwargs: None)
+    torch.manual_seed(seed)
     fit = splits["fit"]
     model = CorrectionLSTM(n_features=fit["X"].shape[2]).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE)
@@ -106,13 +110,13 @@ def train(splits, device):
     xgb_score = torch.tensor(fit["xgb"])
     y = torch.tensor(fit["y"])
     weight = torch.tensor(fit["weight"])                # recent seasons count more
-    generator = torch.Generator().manual_seed(SEED)
+    generator = torch.Generator().manual_seed(seed)
 
     # Before training the combined model must equal XGBoost exactly
     start = val_log_loss(model, splits["val"])
     xgb_only = log_loss(splits["val"]["y"], sigmoid(splits["val"]["xgb"]))
     assert abs(start - xgb_only) < 1e-9, "zero-initialized model should equal XGBoost"
-    print(f"Validation log loss before training (= XGBoost alone): {start:.4f}")
+    say(f"Validation log loss before training (= XGBoost alone): {start:.4f}")
 
     best_loss, best_state, bad_checks, step = start, copy.deepcopy(model.state_dict()), 0, 0
     began = time.time()
@@ -136,14 +140,14 @@ def train(splits, device):
             # --- Early stopping check on the validation games
             loss = val_log_loss(model, splits["val"])
             better = loss < best_loss - 1e-5
-            print(f"epoch {epoch} step {step:4}  validation log loss {loss:.4f}"
+            say(f"epoch {epoch} step {step:4}  validation log loss {loss:.4f}"
                   f"{'  <- best so far' if better else ''}")
             if better:
                 best_loss, best_state, bad_checks = loss, copy.deepcopy(model.state_dict()), 0
             else:
                 bad_checks += 1
                 if bad_checks >= PATIENCE:
-                    print(f"No improvement in {PATIENCE} checks: stopping "
+                    say(f"No improvement in {PATIENCE} checks: stopping "
                           f"({time.time() - began:.0f}s). Keeping the best version.")
                     model.load_state_dict(best_state)
                     return model
@@ -155,6 +159,7 @@ def train(splits, device):
 # ---------- Report ----------
 
 def comparison_table(test, xgb_wp, combined_wp):
+    """Test results for every model, next to the original 2021-2024 model's."""
     y = test["y"]
     rows = [
         ("Logistic regression", test["logreg"]),
@@ -165,12 +170,29 @@ def comparison_table(test, xgb_wp, combined_wp):
     ]
     # Score everyone on the same plays (a few plays could lack nflverse values)
     ok = ~np.isnan(rows[3][1]) & ~np.isnan(rows[4][1])
-    print(f"\nResults on {ok.sum():,} plays from {test['df']['game_id'].nunique()} test games:")
-    print(f"  {'Model':<22} {'Log loss':>9} {'Accuracy':>9}")
-    for name, prob in rows:
-        print(f"  {name:<22} {log_loss(y[ok], prob[ok]):9.4f} "
-              f"{accuracy_score(y[ok], prob[ok] > 0.5):9.1%}")
-    print("  (nflverse wp has no betting line; vegas_wp does, like our models.)")
+    results = {name: {"log_loss": round(float(log_loss(y[ok], prob[ok])), 4),
+                      "accuracy": round(float(accuracy_score(y[ok], prob[ok] > 0.5)), 3)}
+               for name, prob in rows}
+    old = json.loads(OLD_RESULTS_FILE.read_text())["results"]
+
+    seasons = f"{SEASONS[0]}-{SEASONS[-1]}"
+    print(f"\nResults on {ok.sum():,} plays from {test['df']['game_id'].nunique()} test games "
+          f"(lower log loss is better):")
+    print(f"  {'':<22} {'Old: 2021-2024 data':^21}   {f'New: {seasons} data':^21}")
+    print(f"  {'Model':<22} {'Log loss':>10} {'Accuracy':>10}   {'Log loss':>10} {'Accuracy':>10}   Change")
+    for name, new in results.items():
+        before = old[name]
+        change = new["log_loss"] - before["log_loss"]
+        print(f"  {name:<22} {before['log_loss']:10.4f} {before['accuracy']:10.1%}   "
+              f"{new['log_loss']:10.4f} {new['accuracy']:10.1%}   "
+              f"{'same' if name.startswith('nflverse') else f'{change:+.4f}'}")
+    print("  (nflverse's models don't change: they're the same test plays. "
+          "wp has no betting line; vegas_wp does, like ours.)")
+
+    RESULTS_FILE.write_text(json.dumps({
+        "description": f"Trained on {seasons} ({test['df']['game_id'].nunique()} test games "
+                       "from splits/test_games.txt)",
+        "test_plays": int(ok.sum()), "results": results}, indent=2) + "\n")
 
 
 def calibration_plot(y, xgb_wp, combined_wp, path):

@@ -1,0 +1,26 @@
+{
+  "description": "Trained on 2006-2025 (228 test games from splits/test_games.txt)",
+  "test_plays": 33311,
+  "results": {
+    "Logistic regression": {
+      "log_loss": 0.4644,
+      "accuracy": 0.771
+    },
+    "XGBoost alone": {
+      "log_loss": 0.4542,
+      "accuracy": 0.776
+    },
+    "XGBoost + LSTM": {
+      "log_loss": 0.4524,
+      "accuracy": 0.78
+    },
+    "nflverse wp": {
+      "log_loss": 0.494,
+      "accuracy": 0.738
+    },
+    "nflverse vegas_wp": {
+      "log_loss": 0.4462,
+      "accuracy": 0.782
+    }
+  }
+}
