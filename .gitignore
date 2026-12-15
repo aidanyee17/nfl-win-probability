@@ -10,3 +10,6 @@ __pycache__/
 
 # Mac
 .DS_Store
+
+# C++ build output - recreate with cmake
+live/build/
