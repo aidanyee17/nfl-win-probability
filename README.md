@@ -46,6 +46,7 @@ src/
   lstm_model.py        XGBoost + LSTM: the LSTM correction model
   train_lstm.py        XGBoost + LSTM: train + report
   learning_curve.py    XGBoost + LSTM: would more data help?
+  test_game.py         XGBoost + LSTM: see one test game play by play
   plot_game_lstm.py    XGBoost + LSTM: compare both on one game
   export_lstm_onnx.py  XGBoost + LSTM: export the LSTM to models/wp_lstm.onnx
 tests/
@@ -175,6 +176,20 @@ where XGBoost on its own is weakest.
 
 ![Calibration](reports/calibration_lstm.png)
 ![DEN at BAL](reports/game_2022_13_DEN_BAL_lstm.png)
+
+### Look at one test game
+
+```bash
+python src/test_game.py                     # search test games by team/season, then pick one
+python src/test_game.py KC 2023             # KC's 2023 test games
+python src/test_game.py 2022_13_DEN_BAL     # one game directly
+python src/test_game.py DEN BAL --every 5   # only every 5th play
+```
+
+Prints every play with the home team's win probability from XGBoost, XGBoost +
+LSTM and nflverse (`<` marks plays where the LSTM moved XGBoost by 10+ points),
+a log-loss scorecard for that game, and opens a chart (saved in
+`reports/games/`). Only test games are allowed: the models trained on the rest.
 
 ### Would even more data help?
 
