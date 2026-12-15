@@ -1,7 +1,17 @@
-nflreadpy
-pandas
-scikit-learn
-xgboost
-matplotlib
-jupyter
-pyarrow
+# Exact versions this project was built and tested with.
+# Install with: pip install -r requirements.txt
+
+# Data
+nflreadpy==0.1.5
+pandas==3.1.2
+numpy==2.5.5
+pyarrow==26.0.1
+
+# Modeling
+scikit-learn==1.10.0
+xgboost==3.4.1
+joblib==1.6.0
+
+# Notebooks and plots
+matplotlib==3.11.2
+jupyter==1.1.1
