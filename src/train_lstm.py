@@ -28,6 +28,7 @@ import torch
 from sklearn.metrics import accuracy_score, log_loss
 from torch import nn
 
+from config import PBP_FILE
 from features import LABEL
 from lstm_model import (CorrectionLSTM, load_baseline_scores, load_lstm, pick_device,
                         predict_corrections, save_lstm, sigmoid)
@@ -195,7 +196,7 @@ def calibration_plot(y, xgb_wp, combined_wp, path):
 
 def biggest_changes(test, xgb_wp, combined_wp, corrections, n=5):
     """The plays where the LSTM moved XGBoost's answer the most, with the plays before."""
-    pbp = pd.read_parquet(DATA_DIR / "pbp_2021_2024.parquet",
+    pbp = pd.read_parquet(PBP_FILE,
                           columns=["game_id", "play_id", "order_sequence", "posteam", "desc"])
     pbp = pbp[pbp["posteam"].notna()].sort_values(["game_id", "order_sequence"])
 

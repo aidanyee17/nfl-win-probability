@@ -4,17 +4,14 @@ Each row = one play. Columns = the game situation (features) + whether the
 team with the ball ended up winning (label).
 
 Run:  python src/features.py
-Input:  data/pbp_2021_2024.parquet
+Input:  data/pbp.parquet
 Output: data/features.parquet
 """
 
-from pathlib import Path
-
 import pandas as pd
 
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-INPUT_FILE = DATA_DIR / "pbp_2021_2024.parquet"
-OUTPUT_FILE = DATA_DIR / "features.parquet"
+from config import FEATURES_FILE as OUTPUT_FILE
+from config import PBP_FILE as INPUT_FILE
 
 # The inputs the model is allowed to see. All are from the view of the
 # team with the ball ("posteam").

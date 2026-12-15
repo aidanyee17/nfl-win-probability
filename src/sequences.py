@@ -16,7 +16,7 @@ Rules:
   - Early in a game there are fewer than 9 earlier plays: missing steps are all zeros.
 
 Run:  python src/sequences.py
-Input:  data/pbp_2021_2024.parquet, data/features.parquet
+Input:  data/pbp.parquet, data/features.parquet
 Output: data/sequences.npz  (unscaled; train_lstm.py scales it)
 """
 
@@ -26,10 +26,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = ROOT / "data"
-PBP_FILE = DATA_DIR / "pbp_2021_2024.parquet"
-FEATURES_FILE = DATA_DIR / "features.parquet"
+from config import DATA_DIR, FEATURES_FILE, PBP_FILE
+
 OUTPUT_FILE = DATA_DIR / "sequences.npz"
 
 SEQ_LEN = 10
