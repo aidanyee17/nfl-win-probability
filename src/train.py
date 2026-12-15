@@ -17,6 +17,7 @@ from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier
 
 from features import FEATURES, LABEL
+from training_data import season_weights
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_FILE = ROOT / "data" / "features.parquet"
@@ -54,7 +55,8 @@ def main():
     # --- Model 1: Logistic regression (simple baseline) ---
     # StandardScaler puts every feature on a similar scale, which helps it learn
     logreg = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))
-    logreg.fit(X_train, y_train)
+    # Recent seasons count more (see SEASON_WEIGHT_DECAY in config.py)
+    logreg.fit(X_train, y_train, logisticregression__sample_weight=season_weights(train["season"]))
     logreg_prob = logreg.predict_proba(X_test)[:, 1]
 
     # --- Model 2: XGBoost (many small decision trees) ---
@@ -73,7 +75,7 @@ def main():
         early_stopping_rounds=50,  # stop after 50 trees with no improvement
         random_state=SEED,
     )
-    xgb.fit(fit[FEATURES], fit[LABEL],
+    xgb.fit(fit[FEATURES], fit[LABEL], sample_weight=season_weights(fit["season"]),
             eval_set=[(val[FEATURES], val[LABEL])], verbose=False)
     print(f"XGBoost stopped at {xgb.best_iteration + 1} trees\n")
     xgb_prob = xgb.predict_proba(X_test)[:, 1]

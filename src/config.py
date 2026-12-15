@@ -18,3 +18,9 @@ SPLITS_DIR = ROOT / "splits"           # which games are validation / test (in g
 PBP_CACHE_DIR = DATA_DIR / "pbp_cache" # one downloaded file per season
 PBP_FILE = DATA_DIR / "pbp.parquet"    # all seasons combined (only the columns we use)
 FEATURES_FILE = DATA_DIR / "features.parquet"
+
+# --- How much older seasons count in training ---
+# weight = SEASON_WEIGHT_DECAY ^ (years before the newest training season).
+# 0.9: last season counts 1.0, the one before 0.9, then 0.81, ... (2006 counts about 0.14).
+# 1.0 = every season counts the same.
+SEASON_WEIGHT_DECAY = 0.9
