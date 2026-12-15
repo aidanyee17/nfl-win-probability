@@ -2,35 +2,37 @@
 
 Run:  python src/train.py
 Input:  data/features.parquet
-Output: models/logreg.joblib, models/wp_model.json, models/test_games.txt
-"""
+Output: models/logreg.joblib, models/wp_model.json
 
-from pathlib import Path
+Games are split with splits/ (see training_data.py): the test and validation
+games are fixed lists, and every other game (2006-2025) is training data.
+"""
 
 import joblib
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, log_loss
-from sklearn.model_selection import GroupShuffleSplit
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier
 
 from features import FEATURES, LABEL
-from training_data import season_weights
-
-ROOT = Path(__file__).resolve().parent.parent
-DATA_FILE = ROOT / "data" / "features.parquet"
-MODEL_DIR = ROOT / "models"
+from config import FEATURES_FILE as DATA_FILE
+from config import MODEL_DIR
+from training_data import season_weights, split_games
 
 SEED = 42  # fixed random seed so results are the same every run
 
-
-def split_by_game(df: pd.DataFrame, test_size=0.2):
-    """Put 80% of GAMES in train and 20% in test. All plays from one game stay together."""
-    splitter = GroupShuffleSplit(n_splits=1, test_size=test_size, random_state=SEED)
-    train_idx, test_idx = next(splitter.split(df, groups=df["game_id"]))
-    return df.iloc[train_idx], df.iloc[test_idx]
+# XGBoost settings, shared with score_baselines.py (its fold models must match)
+XGB_PARAMS = dict(
+    learning_rate=0.03,        # how much each tree adds
+    max_depth=3,               # shallow trees = less overfitting
+    min_child_weight=50,       # each leaf must cover lots of plays
+    subsample=0.8,             # each tree sees a random 80% of rows
+    colsample_bytree=0.8,      # ...and a random 80% of features
+    eval_metric="logloss",
+    random_state=SEED,
+)
 
 
 def score(name, y_true, prob):
@@ -42,12 +44,16 @@ def score(name, y_true, prob):
 
 def main():
     df = pd.read_parquet(DATA_FILE)
-    train, test = split_by_game(df)
+    fit, val, test = split_games(df)
+    train = pd.concat([fit, val])   # all non-test games
 
-    # Safety check: no game appears in both sets
+    # Safety check: no game appears in two sets
     assert set(train["game_id"]).isdisjoint(test["game_id"])
-    print(f"Train: {len(train):,} plays from {train['game_id'].nunique()} games")
-    print(f"Test:  {len(test):,} plays from {test['game_id'].nunique()} games\n")
+    assert set(fit["game_id"]).isdisjoint(val["game_id"])
+    for name, part in [("Train", fit), ("Validation", val), ("Test", test)]:
+        print(f"{name:<11} {len(part):8,} plays from {part['game_id'].nunique():5,} games "
+              f"({part['season'].min()}-{part['season'].max()})")
+    print()
 
     X_train, y_train = train[FEATURES], train[LABEL]
     X_test, y_test = test[FEATURES], test[LABEL]
@@ -60,20 +66,12 @@ def main():
     logreg_prob = logreg.predict_proba(X_test)[:, 1]
 
     # --- Model 2: XGBoost (many small decision trees) ---
-    # Hold out some TRAINING games as a "validation" set. XGBoost keeps adding
-    # trees only while the validation score improves ("early stopping").
+    # The validation games decide when to stop adding trees ("early stopping").
     # The test set stays untouched until the very end.
-    fit, val = split_by_game(train)
     xgb = XGBClassifier(
         n_estimators=2000,         # upper limit; early stopping picks the real number
-        learning_rate=0.03,        # how much each tree adds
-        max_depth=3,               # shallow trees = less overfitting
-        min_child_weight=50,       # each leaf must cover lots of plays
-        subsample=0.8,             # each tree sees a random 80% of rows
-        colsample_bytree=0.8,      # ...and a random 80% of features
-        eval_metric="logloss",
         early_stopping_rounds=50,  # stop after 50 trees with no improvement
-        random_state=SEED,
+        **XGB_PARAMS,
     )
     xgb.fit(fit[FEATURES], fit[LABEL], sample_weight=season_weights(fit["season"]),
             eval_set=[(val[FEATURES], val[LABEL])], verbose=False)
@@ -99,7 +97,6 @@ def main():
     # trees make the prediction.
     best_trees = xgb.get_booster()[: xgb.best_iteration + 1]
     best_trees.save_model(MODEL_DIR / "wp_model.json")
-    (MODEL_DIR / "test_games.txt").write_text("\n".join(sorted(test["game_id"].unique())))
     print(f"\nSaved models to {MODEL_DIR}")
 
 

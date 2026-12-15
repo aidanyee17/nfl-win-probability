@@ -33,7 +33,7 @@ from features import LABEL
 from lstm_model import (CorrectionLSTM, load_baseline_scores, load_lstm, pick_device,
                         predict_corrections, save_lstm, sigmoid)
 from sequences import Scaler
-from train import split_by_game
+from training_data import split_games
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
@@ -67,12 +67,7 @@ def load_splits():
         raise SystemExit("data/sequences.npz is out of date: run python src/sequences.py")
 
     df["row"] = np.arange(len(df))
-    train, test = split_by_game(df)          # same seed as train.py -> same games
-    fit, val = split_by_game(train)
-
-    saved_test_games = set((MODEL_DIR / "test_games.txt").read_text().split())
-    if set(test["game_id"]) != saved_test_games:
-        raise SystemExit("Test games differ from models/test_games.txt: re-run src/train.py")
+    fit, val, test = split_games(df)          # same games as train.py (splits/)
 
     # Scale using training games only, so nothing about val/test leaks in
     scaler = Scaler().fit(X[fit["row"].to_numpy()])

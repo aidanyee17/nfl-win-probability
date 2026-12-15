@@ -24,7 +24,7 @@ def main():
     # exactly as another program would do it
     df = pd.read_parquet(ROOT / "data" / "features.parquet")
     seq = np.load(ROOT / "data" / "sequences.npz", allow_pickle=True)
-    test_games = set((ROOT / "models" / "test_games.txt").read_text().split())
+    test_games = set((ROOT / "splits" / "test_games.txt").read_text().split())
     rows = np.flatnonzero(df["game_id"].isin(test_games).to_numpy())
     rows = np.random.default_rng(0).choice(rows, 3000, replace=False)
     X = Scaler.load(ROOT / "models" / "lstm_scaler.json").transform(seq["X"][rows])
