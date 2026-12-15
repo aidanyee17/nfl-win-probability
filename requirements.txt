@@ -24,3 +24,7 @@ onnxruntime==1.32.0   # run the exported file (and test it)
 # Notebooks and plots
 matplotlib==3.11.2
 jupyter==1.1.1
+
+# Website (app/app.py)
+streamlit==1.68.0
+plotly==7.2.0
