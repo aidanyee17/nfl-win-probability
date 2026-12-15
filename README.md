@@ -2,8 +2,9 @@
 
 Predicts, after every play, the chance that the team with the ball wins the game.
 
-- **Model:** trained on NFL play-by-play data (2021–2024) from
-  [nflverse](https://github.com/nflverse), with logistic regression and XGBoost.
+- **Model:** trained on NFL play-by-play data (2006–2025, about 800,000 plays)
+  from [nflverse](https://github.com/nflverse), with logistic regression,
+  XGBoost, and an LSTM that corrects XGBoost using the last 10 plays.
 - **Live tracker:** follows a live game on ESPN and prints the win probability
   after every play.
 
@@ -13,14 +14,17 @@ Q2 0:25 | PIT 6 - JAX 17 | PIT ball, 1st & 10 at JAX 31 | PIT win prob: 12.4% | 
 
 ## Results
 
-On 228 test games the models never saw during training:
+On 228 test games (2021–2024) the models never saw during training. "Old" is
+the first version, trained on 2021–2024 only; "new" is trained on 2006–2025.
+The test games are the same in both, so the numbers compare directly.
 
-| Model | Log loss (lower is better) | Accuracy |
-|---|---|---|
-| Logistic regression | 0.4669 | 76.8% |
-| **XGBoost** | **0.4577** | **77.8%** |
-| nflverse `wp` (no Vegas line) | 0.4940 | 73.8% |
-| nflverse `vegas_wp` | 0.4462 | 78.2% |
+| Model | Old log loss | New log loss | New accuracy |
+|---|---|---|---|
+| Logistic regression | 0.4669 | 0.4644 | 77.1% |
+| XGBoost | 0.4577 | 0.4542 | 77.6% |
+| **XGBoost + LSTM** | 0.4588 | **0.4524** | **78.0%** |
+| nflverse `wp` (no Vegas line) | 0.4940 | 0.4940 | 73.8% |
+| nflverse `vegas_wp` | 0.4462 | 0.4462 | 78.2% |
 
 - **Log loss**: how good the probabilities are. It punishes confident wrong guesses heavily.
 - **Accuracy**: how often the team given more than 50% actually won.
@@ -29,7 +33,9 @@ On 228 test games the models never saw during training:
 
 ```
 src/
-  load_data.py         1. download play-by-play data
+  config.py            settings: seasons, how much older seasons count, file paths
+  training_data.py     which games are train/validation/test, season weights
+  load_data.py         1. download play-by-play data (cached per season)
   features.py          2. build features and labels (the official feature list)
   train.py             3. train + evaluate; saves models/wp_model.json
   live.py              live tracker: run this to follow a game
@@ -39,6 +45,7 @@ src/
   score_baselines.py   XGBoost + LSTM: save XGBoost's scores for every play
   lstm_model.py        XGBoost + LSTM: the LSTM correction model
   train_lstm.py        XGBoost + LSTM: train + report
+  learning_curve.py    XGBoost + LSTM: would more data help?
   plot_game_lstm.py    XGBoost + LSTM: compare both on one game
   export_lstm_onnx.py  XGBoost + LSTM: export the LSTM to models/wp_lstm.onnx
 tests/
@@ -46,7 +53,8 @@ tests/
   test_lstm_onnx.py        checks the ONNX LSTM matches PyTorch
 notebooks/
   explore.ipynb        plots win probability over one game
-reports/               charts from the XGBoost + LSTM report
+splits/                the fixed validation and test games
+reports/               results and charts from the XGBoost + LSTM report
 data/                  downloaded data   (created by scripts, not in git)
 models/                trained models    (created by scripts, not in git)
 ```
@@ -63,11 +71,23 @@ brew install libomp                 # macOS only: XGBoost needs OpenMP
 ## Train the model
 
 ```bash
-python src/load_data.py             # download data (~1-2 min)
+python src/load_data.py             # download data (first time ~1 min; cached after that)
 python src/features.py              # build features
 python src/train.py                 # train + print results
 jupyter notebook notebooks/explore.ipynb   # optional: plot a game
 ```
+
+### Settings (`src/config.py`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `FIRST_SEASON`, `LAST_SEASON` | 2006, 2025 | seasons to download and train on (2026 is still being played) |
+| `SEASON_WEIGHT_DECAY` | 0.9 | how much older seasons count: weight = 0.9 ^ (years before 2025), so 2024 counts 0.9 and 2006 about 0.14. 1.0 = all equal |
+
+**Test and validation games** are fixed lists in `splits/`: 228 test and 182
+validation games from 2021–2024, chosen at random for the first version. Every
+other game is training data, so adding seasons never changes what the models
+are tested on.
 
 ## Live tracker
 
@@ -133,43 +153,58 @@ last 10 plays ─> LSTM (2 layers, 64 units) ─> correction ───┘
   yards gained, play type, turnover, first down, and whether the ball changed
   hands, all from the current possession team's view. The current play's result
   is hidden (it hasn't happened yet), and plays from before the game are zeros.
+- **Honest XGBoost scores ("out-of-fold"):** the LSTM learns XGBoost's
+  mistakes, but XGBoost looks better than it really is on plays it trained on
+  (training log loss 0.4484 vs 0.4539 on unseen games). So for training games,
+  `score_baselines.py` splits them into 5 folds by game, trains XGBoost on 4
+  folds and scores the 5th; every training play gets a score from a model that
+  never saw its game. Validation, test and live use the XGBoost trained on all
+  training games (`models/wp_model.json`).
 - **Same games as XGBoost:** identical test games, and the same validation
-  games for early stopping. Scaling is fit on training games only.
+  games for early stopping. Scaling is fit on training games only, and recent
+  seasons count more (same weights as XGBoost).
 
-### Results: no improvement yet
+### Results: more data made it work
 
-| Model (228 test games) | Log loss | Accuracy |
-|---|---|---|
-| XGBoost alone | **0.4577** | 77.8% |
-| XGBoost + LSTM | 0.4588 | 77.9% |
-
-The LSTM changes XGBoost's answer by about 2 percentage points on average, but
-those changes don't help on new games. It starts memorizing the training games
-within about one epoch (there are only 726 of them, so only 726 final results to
-learn from). Its biggest changes look like "momentum": it raises a team's chances
-after a long drive, even when the situation says otherwise.
+With only 2021–2024 (726 training games) the LSTM made XGBoost slightly worse
+(0.4588 vs 0.4577). With 2006–2025 (5,007 games) it beats XGBoost:
+**0.4524 vs 0.4542** test log loss. It changes XGBoost's answer by about 2
+percentage points on average; its biggest corrections are late-game situations
+(like a team lining up a game-winning field goal with seconds left), which is
+where XGBoost on its own is weakest.
 
 ![Calibration](reports/calibration_lstm.png)
 ![DEN at BAL](reports/game_2022_13_DEN_BAL_lstm.png)
 
-Ideas to try next: more seasons of data (more games is what this model is
-short of), a penalty that keeps corrections small, or features about the
-current drive rather than raw play history.
+### Would even more data help?
+
+The learning curve trains the LSTM on 25%, 50%, 75% and 100% of the training
+games (3 runs each) and measures test log loss:
+
+![Learning curve](reports/learning_curve_lstm.png)
+
+It needs about 3,700 games to beat XGBoost, then **flattens out** between 75%
+and 100% (0.4523 → 0.4522). So adding seasons before 2006 probably wouldn't help
+much; better inputs (e.g. drive-level features) are a more promising next step.
 
 ### Retrain
 
-Run after the main model (`src/train.py`):
+Run after the main model (`src/train.py`). Everything takes a few minutes on
+a MacBook (the LSTM itself trains in about 10 seconds on the Mac's GPU).
 
 ```bash
 python src/sequences.py          # build the 10-play sequences      -> data/sequences.npz
-python src/score_baselines.py    # XGBoost + logistic reg. scores    -> data/baseline_scores.parquet
-python src/train_lstm.py         # train the LSTM, print the report  -> models/wp_lstm.pt
+python src/score_baselines.py    # XGBoost scores, incl. out-of-fold -> data/baseline_scores.parquet
+python src/train_lstm.py         # train the LSTM, print the report  -> models/wp_lstm.pt, reports/
+python src/learning_curve.py     # optional: learning curve (~1 min) -> reports/
 python src/plot_game_lstm.py     # chart one game (--game ID)        -> reports/
 python src/export_lstm_onnx.py   # export the LSTM                   -> models/wp_lstm.onnx
 python tests/test_lstm_onnx.py   # check ONNX matches PyTorch
 ```
 
-`python src/train_lstm.py --evaluate-only` prints the report again without retraining.
+`python src/train_lstm.py --evaluate-only` prints the report again without
+retraining, with every model's results next to the first version's
+(`reports/results_2021_2024.json`).
 
 **Why is XGBoost scored in a separate step?** On macOS, XGBoost and PyTorch each
 bring their own copy of OpenMP (a library for using many CPU cores), and loading
@@ -192,17 +227,19 @@ The live tracker still uses XGBoost alone.
 
 ## How it works
 
-1. **Load data**: every play from 2021–2024 with `nflreadpy`.
+1. **Load data**: every play from 2006–2025 with `nflreadpy`.
 2. **Build features**: for each play, the game situation from the view of the
    team with the ball: score difference, time left, down, distance, field
    position, timeouts, home field, who gets the 2nd-half kickoff, and the Vegas spread.
 3. **Label**: `1` if the team with the ball went on to win, `0` if it lost (ties removed).
-4. **Train**: games are split into train and test sets as whole games, so the
-   model never sees plays from a test game during training.
+4. **Train**: games are split into train, validation and test sets as whole
+   games, so the model never sees plays from a test game during training.
+   Recent seasons count more.
 5. **Evaluate**: compare against nflverse's own win probability models.
 
 ## Known limits
 
-- The model doesn't know when a game is basically over (e.g. down 3 with 9
-  seconds left at your own 20 still shows about 20%) and doesn't treat overtime
-  specially. Adding features for these is a good next step.
+- XGBoost alone doesn't know when a game is basically over (e.g. down 3 with 9
+  seconds left at your own 20 still shows about 17%) and doesn't treat overtime
+  specially. The LSTM corrects some late-game cases, but the live tracker uses
+  XGBoost alone for now.
