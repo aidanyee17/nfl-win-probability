@@ -2,8 +2,7 @@
 
 Run:  python src/train.py
 Input:  data/features.parquet
-Output: models/logreg.joblib, models/wp_model.json, models/feature_order.txt,
-        models/test_games.txt
+Output: models/logreg.joblib, models/wp_model.json, models/test_games.txt
 """
 
 from pathlib import Path
@@ -89,17 +88,15 @@ def main():
     score("nflverse wp", y_test[ok], test["wp"][ok])
     score("nflverse vegas_wp", y_test[ok], test["vegas_wp"][ok])
 
-    # --- Save models so the notebook (and later, the live app) can use them ---
+    # --- Save models so the notebook and the live tracker can use them ---
     MODEL_DIR.mkdir(exist_ok=True)
     joblib.dump(logreg, MODEL_DIR / "logreg.joblib")
-    # wp_model.json is the file the C++ live tracker loads.
-    # Early stopping kept training a bit past the best tree. Python quietly uses
-    # only the best trees, but other programs (like our C++ code) would use ALL of
-    # them. So we save only the trees up to the best one.
+    # wp_model.json is the model the live tracker (src/live.py) loads.
+    # Early stopping kept training a bit past the best tree, so we save only
+    # the trees up to the best one: smaller file, and no doubt about which
+    # trees make the prediction.
     best_trees = xgb.get_booster()[: xgb.best_iteration + 1]
     best_trees.save_model(MODEL_DIR / "wp_model.json")
-    # The C++ side must send features in EXACTLY this order, one name per line
-    (MODEL_DIR / "feature_order.txt").write_text("\n".join(FEATURES) + "\n")
     (MODEL_DIR / "test_games.txt").write_text("\n".join(sorted(test["game_id"].unique())))
     print(f"\nSaved models to {MODEL_DIR}")
 
