@@ -1,0 +1,52 @@
+{
+  "late_window": {
+    "Main model alone": {
+      "log_loss": 0.3185,
+      "accuracy": 0.844
+    },
+    "Main + late-game model": {
+      "log_loss": 0.2743,
+      "accuracy": 0.86
+    },
+    "nflverse wp": {
+      "log_loss": 0.2777,
+      "accuracy": 0.863
+    },
+    "nflverse vegas_wp": {
+      "log_loss": 0.2659,
+      "accuracy": 0.864
+    }
+  },
+  "handoff_zone": {
+    "Main model alone": {
+      "log_loss": 0.3347,
+      "accuracy": 0.839
+    },
+    "Main + late-game model": {
+      "log_loss": 0.3379,
+      "accuracy": 0.835
+    },
+    "nflverse wp": {
+      "log_loss": 0.3343,
+      "accuracy": 0.833
+    },
+    "nflverse vegas_wp": {
+      "log_loss": 0.3261,
+      "accuracy": 0.823
+    }
+  },
+  "handoff_jump": {
+    "hard_switch_avg": 0.0472,
+    "hard_switch_max": 0.2544,
+    "blended_avg": 0.0345,
+    "blended_max": 0.2839,
+    "games_with_snap_in_zone": 0.806
+  },
+  "biggest_change_games": [
+    "2025_09_CAR_GB",
+    "2025_17_LA_ATL",
+    "2025_05_SF_LA",
+    "2025_05_NE_BUF",
+    "2025_03_GB_CLE"
+  ]
+}
