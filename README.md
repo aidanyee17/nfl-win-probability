@@ -35,10 +35,18 @@ src/
   live.py              live tracker: run this to follow a game
   espn.py                - downloads and reads ESPN's game data
   live_features.py       - turns ESPN plays into the model's features
+  sequences.py         XGBoost + LSTM: build the last-10-plays sequences
+  score_baselines.py   XGBoost + LSTM: save XGBoost's scores for every play
+  lstm_model.py        XGBoost + LSTM: the LSTM correction model
+  train_lstm.py        XGBoost + LSTM: train + report
+  plot_game_lstm.py    XGBoost + LSTM: compare both on one game
+  export_lstm_onnx.py  XGBoost + LSTM: export the LSTM to models/wp_lstm.onnx
 tests/
   check_live_features.py   checks live features match the training data
+  test_lstm_onnx.py        checks the ONNX LSTM matches PyTorch
 notebooks/
   explore.ipynb        plots win probability over one game
+reports/               charts from the XGBoost + LSTM report
 data/                  downloaded data   (created by scripts, not in git)
 models/                trained models    (created by scripts, not in git)
 ```
@@ -103,6 +111,84 @@ python tests/check_live_features.py --game 2024_01_TEN_CHI
 Replays a 2024 game from ESPN with the live code and compares every feature with
 nflverse's values for the same moments. A few plays can't be paired up because
 ESPN occasionally skips a play or records its clock a few seconds off.
+
+## XGBoost + LSTM
+
+An experiment: can the last 10 plays improve on XGBoost, which only sees the
+current play? Instead of replacing XGBoost, an LSTM (a neural network that reads
+plays in order and remembers what came before) learns a small **correction** to
+XGBoost's answer, the same idea as boosting:
+
+```
+current play ──> XGBoost (frozen) ──> raw score (log-odds) ─┐
+                                                            ├─ add ─> sigmoid ─> win probability
+last 10 plays ─> LSTM (2 layers, 64 units) ─> correction ───┘
+```
+
+- **XGBoost stays frozen.** Only the LSTM learns, so it only has to learn what
+  XGBoost gets wrong.
+- **It starts as XGBoost.** The LSTM's last layer starts at zero, so before
+  training the combined model gives exactly XGBoost's answer.
+- **Each of the 10 plays** has the 11 game-state features plus what happened:
+  yards gained, play type, turnover, first down, and whether the ball changed
+  hands, all from the current possession team's view. The current play's result
+  is hidden (it hasn't happened yet), and plays from before the game are zeros.
+- **Same games as XGBoost:** identical test games, and the same validation
+  games for early stopping. Scaling is fit on training games only.
+
+### Results: no improvement yet
+
+| Model (228 test games) | Log loss | Accuracy |
+|---|---|---|
+| XGBoost alone | **0.4577** | 77.8% |
+| XGBoost + LSTM | 0.4588 | 77.9% |
+
+The LSTM changes XGBoost's answer by about 2 percentage points on average, but
+those changes don't help on new games. It starts memorizing the training games
+within about one epoch (there are only 726 of them, so only 726 final results to
+learn from). Its biggest changes look like "momentum": it raises a team's chances
+after a long drive, even when the situation says otherwise.
+
+![Calibration](reports/calibration_lstm.png)
+![DEN at BAL](reports/game_2022_13_DEN_BAL_lstm.png)
+
+Ideas to try next: more seasons of data (more games is what this model is
+short of), a penalty that keeps corrections small, or features about the
+current drive rather than raw play history.
+
+### Retrain
+
+Run after the main model (`src/train.py`):
+
+```bash
+python src/sequences.py          # build the 10-play sequences      -> data/sequences.npz
+python src/score_baselines.py    # XGBoost + logistic reg. scores    -> data/baseline_scores.parquet
+python src/train_lstm.py         # train the LSTM, print the report  -> models/wp_lstm.pt
+python src/plot_game_lstm.py     # chart one game (--game ID)        -> reports/
+python src/export_lstm_onnx.py   # export the LSTM                   -> models/wp_lstm.onnx
+python tests/test_lstm_onnx.py   # check ONNX matches PyTorch
+```
+
+`python src/train_lstm.py --evaluate-only` prints the report again without retraining.
+
+**Why is XGBoost scored in a separate step?** On macOS, XGBoost and PyTorch each
+bring their own copy of OpenMP (a library for using many CPU cores), and loading
+both in one Python program crashes or freezes. So `score_baselines.py` runs
+XGBoost and saves its scores, and the PyTorch scripts only read them.
+(`onnxruntime` and XGBoost *can* share a program.)
+
+### Using the exported LSTM elsewhere
+
+`models/wp_lstm.onnx` contains only the LSTM. To get a win probability:
+
+1. Build the 10-play sequence (as in `src/sequences.py`) and scale it with
+   `models/lstm_scaler.json`: `(x - mean) / std` for the continuous features,
+   padding steps all 0, and the current play's result features 0.
+2. `correction` = run the ONNX model on input `sequences` with shape `[batch, 10, 27]`.
+3. `raw` = XGBoost's raw score (log-odds) from `models/wp_model.json`.
+4. Win probability = `1 / (1 + exp(-(raw + correction)))`.
+
+The live tracker still uses XGBoost alone.
 
 ## How it works
 
