@@ -1,0 +1,264 @@
+{
+  "seeds": [
+    42,
+    0,
+    1,
+    2,
+    3
+  ],
+  "main_model_alone": {
+    "val": 0.3055,
+    "test": 0.3185
+  },
+  "versions": {
+    "correction": {
+      "val": 0.2642,
+      "test": 0.2769,
+      "test_min": 0.2763,
+      "test_max": 0.2773,
+      "trees": 343
+    },
+    "correction, no momentum": {
+      "val": 0.2638,
+      "test": 0.2736,
+      "test_min": 0.2728,
+      "test_max": 0.2743,
+      "trees": 363
+    },
+    "separate": {
+      "val": 0.2657,
+      "test": 0.2753,
+      "test_min": 0.2749,
+      "test_max": 0.2758,
+      "trees": 446
+    },
+    "separate, no momentum": {
+      "val": 0.2657,
+      "test": 0.2723,
+      "test_min": 0.2718,
+      "test_max": 0.273,
+      "trees": 502
+    }
+  },
+  "kept": "correction, no momentum",
+  "importance": {
+    "correction, no momentum": {
+      "score_differential": {
+        "gain_share": 0.4012,
+        "shuffle_cost": 0.1005
+      },
+      "game_seconds_remaining": {
+        "gain_share": 0.0604,
+        "shuffle_cost": 0.0032
+      },
+      "half_seconds_remaining": {
+        "gain_share": 0.012,
+        "shuffle_cost": 0.00046
+      },
+      "down": {
+        "gain_share": 0.0419,
+        "shuffle_cost": 0.00408
+      },
+      "ydstogo": {
+        "gain_share": 0.0092,
+        "shuffle_cost": 0.00042
+      },
+      "yardline_100": {
+        "gain_share": 0.137,
+        "shuffle_cost": 0.01501
+      },
+      "posteam_timeouts_remaining": {
+        "gain_share": 0.0057,
+        "shuffle_cost": 3e-05
+      },
+      "defteam_timeouts_remaining": {
+        "gain_share": 0.0044,
+        "shuffle_cost": 1e-05
+      },
+      "home": {
+        "gain_share": 0.0106,
+        "shuffle_cost": 0.00287
+      },
+      "receive_2h_ko": {
+        "gain_share": 0.0,
+        "shuffle_cost": 0.0
+      },
+      "spread_line": {
+        "gain_share": 0.1372,
+        "shuffle_cost": 0.0086
+      },
+      "score_possessions": {
+        "gain_share": 0.0334,
+        "shuffle_cost": 0.00159
+      },
+      "kneel_can_end": {
+        "gain_share": 0.0251,
+        "shuffle_cost": 0.00057
+      },
+      "fg_range": {
+        "gain_share": 0.0053,
+        "shuffle_cost": 4e-05
+      },
+      "trailer_timeouts": {
+        "gain_share": 0.0008,
+        "shuffle_cost": -3e-05
+      },
+      "trailer_stops": {
+        "gain_share": 0.0018,
+        "shuffle_cost": -0.0
+      },
+      "seconds_per_stop": {
+        "gain_share": 0.0265,
+        "shuffle_cost": 0.00109
+      },
+      "two_min_warning_ahead": {
+        "gain_share": 0.0002,
+        "shuffle_cost": -0.0
+      },
+      "clock_running": {
+        "gain_share": 0.0001,
+        "shuffle_cost": 0.0
+      },
+      "plays_left": {
+        "gain_share": 0.0402,
+        "shuffle_cost": 0.00177
+      },
+      "main_raw": {
+        "gain_share": 0.0471,
+        "shuffle_cost": 0
+      },
+      "ALL momentum": 0
+    },
+    "correction": {
+      "score_differential": {
+        "gain_share": 0.3631,
+        "shuffle_cost": 0.08944
+      },
+      "game_seconds_remaining": {
+        "gain_share": 0.0503,
+        "shuffle_cost": 0.00274
+      },
+      "half_seconds_remaining": {
+        "gain_share": 0.0147,
+        "shuffle_cost": 0.00042
+      },
+      "down": {
+        "gain_share": 0.0389,
+        "shuffle_cost": 0.00418
+      },
+      "ydstogo": {
+        "gain_share": 0.0077,
+        "shuffle_cost": 0.00032
+      },
+      "yardline_100": {
+        "gain_share": 0.1308,
+        "shuffle_cost": 0.01504
+      },
+      "posteam_timeouts_remaining": {
+        "gain_share": 0.0056,
+        "shuffle_cost": 5e-05
+      },
+      "defteam_timeouts_remaining": {
+        "gain_share": 0.005,
+        "shuffle_cost": -5e-05
+      },
+      "home": {
+        "gain_share": 0.0113,
+        "shuffle_cost": 0.00227
+      },
+      "receive_2h_ko": {
+        "gain_share": 0.0,
+        "shuffle_cost": 0.0
+      },
+      "spread_line": {
+        "gain_share": 0.1274,
+        "shuffle_cost": 0.00827
+      },
+      "score_possessions": {
+        "gain_share": 0.0486,
+        "shuffle_cost": 0.00285
+      },
+      "kneel_can_end": {
+        "gain_share": 0.0283,
+        "shuffle_cost": 0.00074
+      },
+      "fg_range": {
+        "gain_share": 0.0051,
+        "shuffle_cost": 6e-05
+      },
+      "trailer_timeouts": {
+        "gain_share": 0.0006,
+        "shuffle_cost": -0.0
+      },
+      "trailer_stops": {
+        "gain_share": 0.0003,
+        "shuffle_cost": 1e-05
+      },
+      "seconds_per_stop": {
+        "gain_share": 0.0255,
+        "shuffle_cost": 0.00092
+      },
+      "two_min_warning_ahead": {
+        "gain_share": 0.0007,
+        "shuffle_cost": 1e-05
+      },
+      "clock_running": {
+        "gain_share": 0.0002,
+        "shuffle_cost": -0.0
+      },
+      "plays_left": {
+        "gain_share": 0.0407,
+        "shuffle_cost": 0.00168
+      },
+      "pos_points_last2": {
+        "gain_share": 0.0208,
+        "shuffle_cost": -0.00102
+      },
+      "def_points_last2": {
+        "gain_share": 0.0077,
+        "shuffle_cost": 0.00034
+      },
+      "prev_drive_own": {
+        "gain_share": 0.0,
+        "shuffle_cost": 0.0
+      },
+      "prev_drive_td": {
+        "gain_share": 0.0025,
+        "shuffle_cost": -3e-05
+      },
+      "prev_drive_fg": {
+        "gain_share": 0.0057,
+        "shuffle_cost": -0.0004
+      },
+      "prev_drive_punt": {
+        "gain_share": 0.0041,
+        "shuffle_cost": -0.00033
+      },
+      "prev_drive_turnover": {
+        "gain_share": 0.0004,
+        "shuffle_cost": -5e-05
+      },
+      "prev_drive_downs": {
+        "gain_share": 0.0001,
+        "shuffle_cost": 0.0
+      },
+      "prev_drive_missed_fg": {
+        "gain_share": 0.0,
+        "shuffle_cost": 0.0
+      },
+      "pos_forced_to_last2": {
+        "gain_share": 0.0026,
+        "shuffle_cost": 0.00017
+      },
+      "def_forced_to_last2": {
+        "gain_share": 0.0044,
+        "shuffle_cost": -1e-05
+      },
+      "main_raw": {
+        "gain_share": 0.0468,
+        "shuffle_cost": 0
+      },
+      "ALL momentum": -0.00126
+    }
+  }
+}
