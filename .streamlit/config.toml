@@ -1,7 +1,20 @@
-# Streamlit settings for app/app.py (read when you run `streamlit run` from the project folder)
+# Streamlit settings for app/app.py (read when you run `streamlit run` from the project folder).
+# The rest of the look (layout, cards, pills) is in app/style.css.
 [theme]
-base = "light"
-primaryColor = "#f47230"
+base = "dark"
+primaryColor = "#4D8DFF"              # the one accent colour
+backgroundColor = "#000000"
+secondaryBackgroundColor = "#121212"  # cards, inputs
+textColor = "#FFFFFF"
+borderColor = "#222222"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap"
+headingFontWeights = 500
+baseRadius = "12px"
+buttonRadius = "full"
+
+[client]
+toolbarMode = "minimal"
+showSidebarNavigation = false
 
 [browser]
 gatherUsageStats = false

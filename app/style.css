@@ -1,0 +1,170 @@
+/* Look of the website (app/app.py). Loaded once at the top of every page.
+   Colours: black page, slightly lighter cards, white text, grey labels,
+   one blue accent, green/red only for gains/losses. */
+
+:root {
+  --bg: #000000;
+  --card: #121212;
+  --line: #222222;
+  --text: #FFFFFF;
+  --muted: #8A8A8A;
+  --accent: #4D8DFF;
+  --up: #3FCF8E;
+  --down: #EF6B6B;
+}
+
+/* ---------- hide Streamlit's own chrome ---------- */
+header[data-testid="stHeader"],
+[data-testid="stToolbar"],
+[data-testid="stDecoration"],
+[data-testid="stStatusWidget"],
+[data-testid="stAppDeployButton"],
+[data-testid="stMainMenu"],
+[data-testid="stSidebar"],
+[data-testid="stSidebarCollapsedControl"],
+[data-testid="stImageToolbar"],
+[data-testid="stElementToolbar"],
+#MainMenu, footer { display: none !important; }
+
+/* ---------- page: one centred column ---------- */
+.stApp { background: var(--bg); }
+.stMainBlockContainer, [data-testid="stMainBlockContainer"] {
+  max-width: 1100px;
+  padding: 2rem 2rem 6rem;
+}
+[data-testid="stVerticalBlock"] { gap: 1.25rem; }
+strong, b, h1, h2, h3 { font-weight: 500 !important; }
+h1 { font-size: 2.25rem !important; letter-spacing: -0.02em; padding-top: 0 !important; }
+h2 { font-size: 1.25rem !important; }
+p, li { color: var(--text); }
+
+/* ---------- top bar ---------- */
+.wp-brand { font-size: 1rem; color: var(--text); white-space: nowrap; }
+.wp-brand span { color: var(--muted); margin-left: 0.5rem; }
+
+/* page links: plain text, current page white, the others grey */
+.st-key-nav [role="radiogroup"] { justify-content: flex-end; }
+.st-key-nav button[data-variant="pills"] {
+  background: none !important;
+  border: none !important;
+  padding: 0.25rem 0 0.25rem 1.5rem !important;
+  min-height: 0 !important;
+  color: var(--muted) !important;
+}
+.st-key-nav button[data-variant="pills"][data-selected="true"] { color: var(--text) !important; background: none !important; border: none !important; }
+.st-key-nav button[data-variant="pills"]:hover { color: var(--text) !important; }
+.st-key-nav button[data-variant="pills"] p { font-size: 0.95rem; }
+.st-key-topbar { padding-bottom: 1.5rem; border-bottom: 1px solid var(--line); margin-bottom: 1.5rem; }
+
+/* ---------- pills (model steps, zoom) ---------- */
+button[data-variant="pills"] {
+  background: var(--card) !important;
+  border: 1px solid var(--line) !important;
+  color: var(--muted) !important;
+}
+button[data-variant="pills"]:hover { color: var(--text) !important; border-color: #333 !important; }
+button[data-variant="pills"][data-selected="true"] {
+  background: var(--text) !important;
+  border: 1px solid var(--text) !important;
+  color: #000 !important;
+}
+button[data-variant="pills"] p { color: inherit !important; font-size: 0.85rem; }
+[class*="-zoom"] [role="radiogroup"] { justify-content: flex-end; }
+[role="radiogroup"], [data-testid="stButtonGroup"] [role="group"] { flex-wrap: wrap; row-gap: 0.5rem; }
+
+/* ---------- slim scrub slider ---------- */
+[data-testid="stSliderTickBar"],
+[data-testid="stSliderTickBarMin"],
+[data-testid="stSliderTickBarMax"],
+[data-testid="stSliderThumbValue"] { display: none !important; }
+[data-testid="stSlider"] { padding: 0 0.5rem; }
+[data-testid="stSlider"] [role="slider"] { width: 14px !important; height: 14px !important; box-shadow: none !important; }
+
+/* ---------- big number header (stock-chart style) ---------- */
+.wp-meta { color: var(--muted); font-size: 0.95rem; display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: center; }
+.wp-big {
+  font-size: 5.5rem; line-height: 1; letter-spacing: -0.04em;
+  color: var(--text); margin: 0.75rem 0 0.5rem; font-variant-numeric: tabular-nums;
+}
+.wp-big .unit { font-size: 0.45em; letter-spacing: 0; color: var(--text); margin-left: 0.1em; }
+.wp-big .who { font-size: 0.95rem; letter-spacing: 0; color: var(--muted); margin-left: 1rem; }
+.wp-change { font-size: 1rem; }
+.up { color: var(--up); }
+.down { color: var(--down); }
+.flat, .muted { color: var(--muted); }
+
+/* live status dot */
+.wp-live { display: inline-flex; align-items: center; gap: 0.45rem; color: var(--text); }
+.wp-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--up); }
+.wp-dot.pulse { animation: wp-pulse 1.6s ease-out infinite; }
+.wp-dot.off { background: var(--muted); }
+@keyframes wp-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(63, 207, 142, 0.6); }
+  100% { box-shadow: 0 0 0 10px rgba(63, 207, 142, 0); }
+}
+
+/* ---------- cards ---------- */
+.wp-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 1.5rem; }
+.wp-label { font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.wp-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1.25rem; margin-top: 1rem; }
+.wp-value { font-size: 1.15rem; color: var(--text); margin-top: 0.3rem; font-variant-numeric: tabular-nums; }
+.wp-desc { color: #C8C8C8; margin-top: 1.25rem; line-height: 1.5; }
+.wp-section { margin-top: 2.5rem; }
+.wp-section h2 { margin: 0 0 0.25rem; }
+.wp-note { color: var(--muted); font-size: 0.9rem; margin: 0.25rem 0 0; line-height: 1.5; }
+.wp-intro { color: var(--muted); font-size: 1.05rem; max-width: 46rem; line-height: 1.6; margin: 0; }
+
+/* stat cards (model results) */
+.wp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-top: 1.25rem; }
+.wp-stat .wp-value { font-size: 2rem; letter-spacing: -0.02em; margin: 0.75rem 0 0.25rem; }
+.wp-stat.ours .wp-value { color: var(--accent); }
+.wp-stat .muted { font-size: 0.85rem; }
+
+/* biggest moments list */
+.wp-list { margin-top: 1rem; border-top: 1px solid var(--line); }
+.wp-row {
+  display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) 5rem; gap: 1rem;
+  align-items: center; padding: 1rem 0; border-bottom: 1px solid var(--line);
+}
+.wp-row .time { color: var(--muted); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.wp-row .play { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wp-row .swing { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* how it works */
+.wp-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; margin-top: 2rem; }
+.wp-steps .wp-value { font-size: 1.5rem; margin: 0.75rem 0 0.5rem; }
+.wp-steps p { color: var(--muted); margin: 0; line-height: 1.5; }
+.wp-flow { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-top: 1.25rem; }
+.wp-box { border: 1px solid var(--line); border-radius: 16px; padding: 0.9rem 1.1rem; background: var(--card); }
+.wp-box .muted { display: block; font-size: 0.8rem; margin-top: 0.2rem; }
+.wp-box.accent { border-color: var(--accent); color: var(--accent); }
+.wp-stack { display: flex; flex-direction: column; gap: 0.5rem; }
+.wp-op { color: var(--muted); font-size: 1.25rem; }
+
+/* report images: drawn on white by matplotlib, inverted to sit on black */
+[class*="st-key-png"] img { filter: invert(1) hue-rotate(180deg); }
+
+/* code and expanders */
+[data-testid="stExpander"] details { border: 1px solid var(--line) !important; border-radius: 16px !important; background: var(--card); }
+[data-testid="stCode"] pre, [data-testid="stCode"] { background: #0A0A0A !important; border-radius: 12px; }
+
+/* ---------- phone width ---------- */
+@media (max-width: 640px) {
+  .stMainBlockContainer, [data-testid="stMainBlockContainer"] { padding: 1.25rem 1rem 4rem; }
+  .wp-big { font-size: 3.75rem; }
+  .wp-big .who { display: block; margin: 0.5rem 0 0; }
+  .st-key-nav [role="radiogroup"],
+  [class*="-zoom"] [role="radiogroup"] { justify-content: flex-start; }
+  .st-key-nav [role="radiogroup"] { flex-wrap: wrap; row-gap: 0.25rem; }
+  .st-key-nav button[data-variant="pills"] { padding: 0.25rem 1.1rem 0.25rem 0 !important; }
+  .wp-row { grid-template-columns: 4.5rem minmax(0, 1fr) 4.25rem; gap: 0.75rem; }
+  .wp-row .play { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2;
+                  -webkit-box-orient: vertical; font-size: 0.9rem; line-height: 1.4; }
+  .wp-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+  .wp-stats .wp-value { font-size: 1rem; white-space: nowrap; }
+  .wp-card { padding: 1.25rem; }
+  .wp-flow { flex-direction: column; align-items: stretch; }
+  .wp-op { text-align: center; }
+  .wp-op.arrow { transform: rotate(90deg); }
+  h1 { font-size: 1.75rem !important; }
+}
