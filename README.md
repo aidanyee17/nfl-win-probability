@@ -218,7 +218,8 @@ streamlit run app/app.py
 Then open **http://localhost:8501** in your browser (Streamlit usually opens it
 for you). Stop it with Ctrl+C in the terminal.
 
-The site only **reads files**; it never runs the models:
+The site only **reads files**; it never runs the models: Its look (dark theme, Inter font, one
+blue accent) is in `.streamlit/config.toml` and `app/style.css`.
 
 | Page | What it shows | Reads |
 |---|---|---|
